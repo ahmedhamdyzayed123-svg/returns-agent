@@ -1,4 +1,5 @@
 import os
+from datetime import date, timedelta
 
 os.environ.setdefault("GOOGLE_API_KEY", "dummy")  # no real API calls here
 
@@ -26,6 +27,30 @@ def test_unknown_or_foreign_order_is_invalid(order_id, customer_id):
 ])
 def test_eligibility(order_id, customer_id, category, eligible):
     assert policy(order_id, customer_id, category)["eligible"] is eligible
+
+
+@pytest.mark.parametrize("category, days_since_delivery, opened, eligible", [
+    ("changed_mind", 14, False, True),
+    ("changed_mind", 15, False, False),
+    ("defective", 30, True, True),
+    ("defective", 31, True, False),
+])
+def test_policy_return_window_boundaries(
+    monkeypatch, category, days_since_delivery, opened, eligible
+):
+    today = date(2026, 10, 4)
+    monkeypatch.setattr(ra, "TODAY", today)
+    monkeypatch.setattr(ra, "ORDERS", {
+        "BOUNDARY": {
+            "customer": "c1",
+            "item": "boundary item",
+            "price": 100,
+            "delivered": (today - timedelta(days=days_since_delivery)).isoformat(),
+            "opened": opened,
+        },
+    })
+
+    assert policy("BOUNDARY", "c1", category)["eligible"] is eligible
 
 
 class FakeLLM:
